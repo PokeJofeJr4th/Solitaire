@@ -10,11 +10,19 @@ use card::{Card, Number, SuitTable, NUMBERS, SUITS};
 use crossterm::{
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind},
     execute,
-    terminal::{Clear, ClearType},
+    terminal::{disable_raw_mode, enable_raw_mode, Clear, ClearType},
 };
 use rand::{rng, seq::SliceRandom};
 
 pub mod card;
+
+struct RawMode;
+
+impl Drop for RawMode {
+    fn drop(&mut self) {
+        disable_raw_mode().unwrap()
+    }
+}
 
 #[allow(clippy::too_many_lines, clippy::cognitive_complexity)]
 fn main() {
@@ -44,6 +52,8 @@ fn main() {
     for _ in 0..3 {
         stack.push(deck.pop().unwrap());
     }
+    enable_raw_mode().unwrap();
+    let raw_mode = RawMode;
     'main: loop {
         print_state(
             &stack,
@@ -265,7 +275,10 @@ fn main() {
                     code: KeyCode::Esc | KeyCode::Char('q'),
                     kind: KeyEventKind::Press,
                     ..
-                }) => return,
+                }) => {
+                    drop(raw_mode);
+                    return;
+                }
                 _ => {}
             }
         }
