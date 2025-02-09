@@ -1,6 +1,7 @@
 #![warn(clippy::pedantic, clippy::nursery)]
 
 use std::{
+    fmt::Display,
     fs::File,
     io::{stdout, Write},
 };
@@ -221,6 +222,7 @@ fn main() {
                             break 'event;
                         } else if working_piles[cursor_pos.0 - 1].last().is_some_and(|&card| {
                             card.suit.is_red() == base_selection.suit.is_red()
+                                || base_selection.number == Number::King
                                 || NUMBERS[base_selection.number as usize] != card.number
                         }) {
                             #[cfg(debug_assertions)]
@@ -270,6 +272,13 @@ fn main() {
     }
 }
 
+fn print_cursor(c: impl Display) {
+    print!("\x1b[94m{c}\x1b[0m");
+}
+fn print_select(c: impl Display) {
+    print!("\x1b[90m{c}\x1b[0m");
+}
+
 #[allow(clippy::cognitive_complexity)]
 fn print_state(
     stack: &[Card],
@@ -283,9 +292,9 @@ fn print_state(
     execute!(stdout(), Clear(ClearType::All)).unwrap();
     println!(" {}", "╭──╮ ".repeat(stack.len() + 1));
     if cursor_pos == (0, 0) {
-        print!("\x1b[34m>\x1b[0m");
+        print_cursor('>');
     } else if selection == Some((0, 0)) {
-        print!("\x1b[30m>\x1b[0m");
+        print_select('>');
     } else {
         print!(" ");
     }
@@ -298,26 +307,26 @@ fn print_state(
     }
     for (i, c) in stack.iter().enumerate() {
         if cursor_pos.0 == 0 && cursor_pos.1 == i + 1 {
-            print!("\x1b[34m>\x1b[0m");
+            print_cursor('>');
         } else if cursor_pos.0 == 0 && cursor_pos.1 == i {
-            print!("\x1b[34m<\x1b[0m");
+            print_cursor('<');
         } else if selection.is_some_and(|(r, c)| r == 0 && c == i + 1) {
-            print!("\x1b[30m>\x1b[0m");
+            print_select('>');
         } else if selection.is_some_and(|(r, c)| r == 0 && c == i) {
-            print!("\x1b[30m<\x1b[0m");
+            print_select('<');
         } else {
             print!(" ");
         }
         print!("│{c}│");
     }
     if cursor_pos.0 == 0 && cursor_pos.1 == stack.len() {
-        print!("\x1b[34m<\x1b[0m");
+        print_cursor('<');
     } else if cursor_pos.0 == 0 && cursor_pos.1 == stack.len() + 1 {
-        print!("\x1b[34m>    <\x1b[0m");
+        print_cursor(">    <");
     } else if selection.is_some_and(|(r, col)| r == 0 && col == stack.len()) {
-        print!("\x1b[30m<\x1b[0m");
+        print_select('<');
     } else if selection.is_some_and(|(r, col)| r == 0 && col == stack.len() + 1) {
-        print!("\x1b[30m>    <\x1b[0m");
+        print_select(">    <");
     }
     println!();
     println!(" {}", "╰──╯ ".repeat(stack.len() + 1));
@@ -336,26 +345,26 @@ fn print_state(
         print!(" ~");
         for (j, c) in c.iter().enumerate() {
             if cursor_pos.0 == i + 1 && cursor_pos.1 == j {
-                print!("\x1b[34m>\x1b[0m");
+                print_cursor('>');
             } else if cursor_pos.0 == i + 1 && cursor_pos.1 + 1 == j {
-                print!("\x1b[34m<\x1b[0m");
+                print_cursor('<');
             } else if selection.is_some_and(|(r, c)| r == i + 1 && c == j) {
-                print!("\x1b[30m>\x1b[0m");
+                print_select('>');
             } else if selection.is_some_and(|(r, c)| r == i + 1 && c + 1 == j) {
-                print!("\x1b[30m<\x1b[0m");
+                print_select('<');
             } else {
                 print!(" ");
             }
             print!("│{c}│");
         }
         if cursor_pos.0 == i + 1 && cursor_pos.1 + 1 == c.len() {
-            print!("\x1b[34m<\x1b[0m");
+            print_cursor('<');
         } else if cursor_pos.0 == i + 1 && cursor_pos.1 == c.len() {
-            print!("\x1b[34m>    <\x1b[0m");
+            print_cursor(">    <");
         } else if selection.is_some_and(|(r, col)| r == i + 1 && col + 1 == c.len()) {
-            print!("\x1b[30m<\x1b[0m");
+            print_select('<');
         } else if selection.is_some_and(|(r, col)| r == i + 1 && col == c.len()) {
-            print!("\x1b[30m>    <\x1b[0m");
+            print_select(">    <");
         }
         println!();
         println!("   {}", "╰──╯ ".repeat(c.len()));
