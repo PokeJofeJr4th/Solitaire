@@ -67,6 +67,13 @@ fn main() {
                 has_updated = true;
             }
         }
+        if let Some(c) = deck_slot {
+            if c.number == NUMBERS[suit_piles[c.suit].len()] {
+                suit_piles[c.suit].push(c);
+                deck_slot = None;
+                has_updated = true;
+            }
+        }
         if has_updated {
             for s in SUITS {
                 if suit_piles[s].len() != 13 {
@@ -263,6 +270,7 @@ fn main() {
     }
 }
 
+#[allow(clippy::cognitive_complexity)]
 fn print_state(
     stack: &[Card],
     deck: &[Card],
@@ -274,8 +282,10 @@ fn print_state(
 ) {
     execute!(stdout(), Clear(ClearType::All)).unwrap();
     println!(" {}", "╭──╮ ".repeat(stack.len() + 1));
-    if cursor_pos.0 == 0 && cursor_pos.1 == 0 {
+    if cursor_pos == (0, 0) {
         print!("\x1b[34m>\x1b[0m");
+    } else if selection == Some((0, 0)) {
+        print!("\x1b[30m>\x1b[0m");
     } else {
         print!(" ");
     }
@@ -291,10 +301,23 @@ fn print_state(
             print!("\x1b[34m>\x1b[0m");
         } else if cursor_pos.0 == 0 && cursor_pos.1 == i {
             print!("\x1b[34m<\x1b[0m");
+        } else if selection.is_some_and(|(r, c)| r == 0 && c == i + 1) {
+            print!("\x1b[30m>\x1b[0m");
+        } else if selection.is_some_and(|(r, c)| r == 0 && c == i) {
+            print!("\x1b[30m<\x1b[0m");
         } else {
             print!(" ");
         }
         print!("│{c}│");
+    }
+    if cursor_pos.0 == 0 && cursor_pos.1 == stack.len() {
+        print!("\x1b[34m<\x1b[0m");
+    } else if cursor_pos.0 == 0 && cursor_pos.1 == stack.len() + 1 {
+        print!("\x1b[34m>    <\x1b[0m");
+    } else if selection.is_some_and(|(r, col)| r == 0 && col == stack.len()) {
+        print!("\x1b[30m<\x1b[0m");
+    } else if selection.is_some_and(|(r, col)| r == 0 && col == stack.len() + 1) {
+        print!("\x1b[30m>    <\x1b[0m");
     }
     println!();
     println!(" {}", "╰──╯ ".repeat(stack.len() + 1));
@@ -317,9 +340,9 @@ fn print_state(
             } else if cursor_pos.0 == i + 1 && cursor_pos.1 + 1 == j {
                 print!("\x1b[34m<\x1b[0m");
             } else if selection.is_some_and(|(r, c)| r == i + 1 && c == j) {
-                print!("\x1b[34m>\x1b[0m");
+                print!("\x1b[30m>\x1b[0m");
             } else if selection.is_some_and(|(r, c)| r == i + 1 && c + 1 == j) {
-                print!("\x1b[34m<\x1b[0m");
+                print!("\x1b[30m<\x1b[0m");
             } else {
                 print!(" ");
             }
@@ -329,6 +352,10 @@ fn print_state(
             print!("\x1b[34m<\x1b[0m");
         } else if cursor_pos.0 == i + 1 && cursor_pos.1 == c.len() {
             print!("\x1b[34m>    <\x1b[0m");
+        } else if selection.is_some_and(|(r, col)| r == i + 1 && col + 1 == c.len()) {
+            print!("\x1b[30m<\x1b[0m");
+        } else if selection.is_some_and(|(r, col)| r == i + 1 && col == c.len()) {
+            print!("\x1b[30m>    <\x1b[0m");
         }
         println!();
         println!("   {}", "╰──╯ ".repeat(c.len()));
