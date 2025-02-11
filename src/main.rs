@@ -8,9 +8,14 @@ use std::{
 
 use card::{Card, Number, SuitTable, NUMBERS, SUITS};
 use crossterm::{
+    cursor::{MoveDown, MoveLeft, MoveRight, MoveTo},
     event::{self, Event, KeyCode, KeyEvent, KeyEventKind},
     execute,
-    terminal::{disable_raw_mode, enable_raw_mode, Clear, ClearType},
+    style::Print,
+    terminal::{
+        disable_raw_mode, enable_raw_mode, Clear, ClearType, EnterAlternateScreen,
+        LeaveAlternateScreen,
+    },
 };
 use rand::{rng, seq::SliceRandom};
 
@@ -20,7 +25,8 @@ struct RawMode;
 
 impl Drop for RawMode {
     fn drop(&mut self) {
-        disable_raw_mode().unwrap()
+        disable_raw_mode().unwrap();
+        execute!(stdout(), LeaveAlternateScreen).unwrap();
     }
 }
 
@@ -37,6 +43,7 @@ fn main() {
     let mut stack: Vec<Card> = Vec::new();
     let mut suit_piles: SuitTable<Vec<Card>> = SuitTable::default();
     let mut deck_slot: Option<Card> = None;
+    let mut updates: Vec<(usize, usize)> = Vec::new();
     // (row, col)
     // Where the user is looking
     let mut cursor_pos: (usize, usize) = (0, 0);
@@ -53,44 +60,55 @@ fn main() {
         stack.push(deck.pop().unwrap());
     }
     enable_raw_mode().unwrap();
+    execute!(stdout(), EnterAlternateScreen).unwrap();
     let raw_mode = RawMode;
+    print_state(
+        &stack,
+        &deck,
+        deck_slot,
+        &working_piles,
+        &suit_piles,
+        cursor_pos,
+        selection,
+    );
     'main: loop {
-        print_state(
-            &stack,
-            &deck,
-            deck_slot,
-            &working_piles,
-            &suit_piles,
-            cursor_pos,
-            selection,
-        );
-        let mut has_updated = false;
-        for wp in &mut working_piles {
+        for (row, wp) in working_piles.iter_mut().enumerate() {
             let Some(&c) = wp.last() else { continue };
             if c.number == NUMBERS[suit_piles[c.suit].len()] {
                 suit_piles[c.suit].push(wp.pop().unwrap());
-                has_updated = true;
+                updates.push((row + 1, wp.len()));
             }
         }
         if let Some(&c) = stack.last() {
             if c.number == NUMBERS[suit_piles[c.suit].len()] {
+                updates.push((0, stack.len()));
                 suit_piles[c.suit].push(stack.pop().unwrap());
-                has_updated = true;
             }
         }
         if let Some(c) = deck_slot {
             if c.number == NUMBERS[suit_piles[c.suit].len()] {
                 suit_piles[c.suit].push(c);
                 deck_slot = None;
-                has_updated = true;
+                updates.push((0, 0));
             }
         }
-        if has_updated {
+        if !updates.is_empty() {
+            update_state(
+                &stack,
+                &deck,
+                deck_slot,
+                &working_piles,
+                &suit_piles,
+                cursor_pos,
+                selection,
+                &mut updates,
+            );
             for s in SUITS {
                 if suit_piles[s].len() != 13 {
                     continue 'main;
                 }
             }
+            drop(raw_mode);
             print_state(
                 &stack,
                 &deck,
@@ -110,8 +128,11 @@ fn main() {
                     kind: KeyEventKind::Press,
                     ..
                 }) => {
-                    cursor_pos.1 = cursor_pos.1.saturating_sub(1);
-                    break 'event;
+                    if cursor_pos.1 > 0 {
+                        updates.push(cursor_pos);
+                        cursor_pos.1 -= 1;
+                        break 'event;
+                    }
                 }
                 Event::Key(KeyEvent {
                     code: KeyCode::Right,
@@ -122,6 +143,7 @@ fn main() {
                         || (cursor_pos.0 != 0
                             && cursor_pos.1 < working_piles[cursor_pos.0 - 1].len())
                     {
+                        updates.push(cursor_pos);
                         cursor_pos.1 += 1;
                         break 'event;
                     }
@@ -131,11 +153,15 @@ fn main() {
                     kind: KeyEventKind::Press,
                     ..
                 }) => {
-                    cursor_pos.0 = cursor_pos.0.saturating_sub(1);
-                    if cursor_pos.0 != 0 && cursor_pos.1 > working_piles[cursor_pos.0 - 1].len() {
-                        cursor_pos.1 = working_piles[cursor_pos.0 - 1].len();
+                    if cursor_pos.0 != 0 {
+                        updates.push(cursor_pos);
+                        cursor_pos.0 -= 1;
+                        if cursor_pos.0 != 0 && cursor_pos.1 > working_piles[cursor_pos.0 - 1].len()
+                        {
+                            cursor_pos.1 = working_piles[cursor_pos.0 - 1].len();
+                        }
+                        break 'event;
                     }
-                    break 'event;
                 }
                 Event::Key(KeyEvent {
                     code: KeyCode::Down,
@@ -143,6 +169,7 @@ fn main() {
                     ..
                 }) => {
                     if cursor_pos.0 < 7 {
+                        updates.push(cursor_pos);
                         cursor_pos.0 += 1;
                         if cursor_pos.1 > working_piles[cursor_pos.0 - 1].len() {
                             cursor_pos.1 = working_piles[cursor_pos.0 - 1].len();
@@ -158,6 +185,7 @@ fn main() {
                     if !deck.is_empty() {
                         for _ in 0..3 {
                             stack.push(deck.pop().unwrap());
+                            updates.push((0, stack.len()));
                         }
                         break 'event;
                     }
@@ -168,6 +196,7 @@ fn main() {
                     ..
                 }) => {
                     if let Some((r, c)) = selection {
+                        updates.push((r, c));
                         selection = None;
                         // make sure the selection can be grabbed
                         let base_selection: Card;
@@ -247,22 +276,31 @@ fn main() {
                         // move the selection to the cursor
                         if cursor_pos.0 == 0 {
                             deck_slot = Some(base_selection);
+                            updates.push((0, 0));
                             if r == 0 {
+                                updates.push((0, stack.len()));
                                 stack.pop();
                             } else {
                                 working_piles[r - 1].pop();
+                                updates.push((r, working_piles[r - 1].len()));
                             }
                         } else if r == 0 && c == 0 {
+                            updates.push((cursor_pos.0, working_piles[cursor_pos.0 - 1].len()));
+                            updates.push((0, 0));
                             working_piles[cursor_pos.0 - 1].push(base_selection);
                             deck_slot = None;
                         } else if r == 0 {
+                            updates.push((cursor_pos.0, working_piles[cursor_pos.0 - 1].len()));
+                            updates.push((0, stack.len()));
                             working_piles[cursor_pos.0 - 1].push(stack.pop().unwrap());
                         } else {
                             let mut mini = Vec::new();
                             for _ in c..working_piles[r - 1].len() {
                                 mini.push(working_piles[r - 1].pop().unwrap());
+                                updates.push((r, working_piles[r - 1].len()));
                             }
                             for _ in 0..mini.len() {
+                                updates.push((cursor_pos.0, working_piles[cursor_pos.0 - 1].len()));
                                 working_piles[cursor_pos.0 - 1].push(mini.pop().unwrap());
                             }
                         }
@@ -302,7 +340,7 @@ fn print_state(
     cursor_pos: (usize, usize),
     selection: Option<(usize, usize)>,
 ) {
-    execute!(stdout(), Clear(ClearType::All)).unwrap();
+    execute!(stdout(), Clear(ClearType::All), MoveTo(0, 0)).unwrap();
     println!(" {}", "╭──╮ ".repeat(stack.len() + 1));
     if cursor_pos == (0, 0) {
         print_cursor('>');
@@ -381,5 +419,121 @@ fn print_state(
         }
         println!();
         println!("   {}", "╰──╯ ".repeat(c.len()));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn update_state(
+    stack: &[Card],
+    deck: &[Card],
+    deck_slot: Option<Card>,
+    working_piles: &[Vec<Card>],
+    suit_piles: &SuitTable<Vec<Card>>,
+    cursor_pos: (usize, usize),
+    selection: Option<(usize, usize)>,
+    update: &mut Vec<(usize, usize)>,
+) {
+    go_to(0, 0);
+    if deck.is_empty() {
+        if deck_slot.is_some() {
+            print_card(deck_slot);
+        } else {
+            execute!(
+                stdout(),
+                Print("\x1b[90m ╭──╮ "),
+                MoveDown(1),
+                MoveLeft(6),
+                Print(" │  │ "),
+                MoveDown(1),
+                MoveLeft(6),
+                Print(" ╰──╯ \x1b[0m")
+            )
+            .unwrap();
+        }
+    } else {
+        execute!(
+            stdout(),
+            Print(" ╭──╮ "),
+            MoveDown(1),
+            MoveLeft(6),
+            Print(" │"),
+            Print(format!("{:>2}", deck.len())),
+            Print("│ "),
+            MoveDown(1),
+            MoveLeft(6),
+            Print(" ╰──╯ ")
+        )
+        .unwrap();
+    }
+    for (r, c) in core::mem::take(update) {
+        go_to(r, c);
+        match (r, c) {
+            (0, 0) => {}
+            (0, c) => {
+                print_card(stack.get(c - 1).copied());
+            }
+            (r, c) => {
+                print_card(working_piles[r - 1].get(c).copied());
+            }
+        }
+    }
+    for (i, s) in SUITS.into_iter().enumerate() {
+        let Some(&c) = suit_piles[s].last() else {
+            continue;
+        };
+        execute!(stdout(), MoveTo(5 * i as u16, 3)).unwrap();
+        print_card(Some(c));
+    }
+    if let Some((r, c)) = selection {
+        go_to(r, c);
+        execute!(stdout(), MoveDown(1)).unwrap();
+        print_select('>');
+        execute!(stdout(), MoveRight(4)).unwrap();
+        print_select('<');
+    }
+    let (r, c) = cursor_pos;
+    go_to(r, c);
+    execute!(stdout(), MoveDown(1)).unwrap();
+    print_cursor('>');
+    execute!(stdout(), MoveRight(4)).unwrap();
+    print_cursor('<');
+    go_to(8, 0);
+}
+
+fn go_to(r: usize, c: usize) {
+    if r == 0 {
+        execute!(stdout(), MoveTo(5 * c as u16, 0)).unwrap();
+    } else {
+        execute!(stdout(), MoveTo(2 + 5 * c as u16, 3 + 3 * r as u16)).unwrap();
+    }
+}
+
+fn print_card(c: Option<Card>) {
+    if let Some(c) = c {
+        execute!(
+            stdout(),
+            Print(" ╭──╮ "),
+            MoveDown(1),
+            MoveLeft(6),
+            Print(" │"),
+            Print(c),
+            Print("│ "),
+            MoveDown(1),
+            MoveLeft(6),
+            Print(" ╰──╯ ")
+        )
+        .unwrap();
+    } else {
+        execute!(
+            stdout(),
+            Print("      "),
+            MoveDown(1),
+            MoveLeft(6),
+            Print("      "),
+            MoveDown(1),
+            MoveLeft(6),
+            Print("      ")
+        )
+        .unwrap();
     }
 }
