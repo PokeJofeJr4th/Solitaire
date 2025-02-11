@@ -1,10 +1,9 @@
 #![warn(clippy::pedantic, clippy::nursery)]
 
-use std::{
-    fmt::Display,
-    fs::File,
-    io::{stdout, Write},
-};
+use std::{fmt::Display, io::stdout};
+
+#[cfg(debug_assertions)]
+use std::{fs::File, io::Write};
 
 use card::{Card, Number, SuitTable, NUMBERS, SUITS};
 use crossterm::{
@@ -422,7 +421,7 @@ fn print_state(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::cast_possible_truncation)]
 fn update_state(
     stack: &[Card],
     deck: &[Card],
@@ -500,6 +499,7 @@ fn update_state(
     go_to(8, 0);
 }
 
+#[allow(clippy::cast_possible_truncation)]
 fn go_to(r: usize, c: usize) {
     if r == 0 {
         execute!(stdout(), MoveTo(5 * c as u16, 0)).unwrap();
