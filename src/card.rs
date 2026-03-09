@@ -1,6 +1,8 @@
 use std::fmt::Display;
 use strum::EnumTable;
 
+use crate::theme::Theme;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, EnumTable)]
 pub enum Suit {
     Club,
@@ -37,7 +39,7 @@ impl Display for Suit {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub enum Number {
+pub enum Rank {
     Ace = 1,
     Two = 2,
     Three = 3,
@@ -53,23 +55,23 @@ pub enum Number {
     King = 13,
 }
 
-pub const NUMBERS: [Number; 13] = [
-    Number::Ace,
-    Number::Two,
-    Number::Three,
-    Number::Four,
-    Number::Five,
-    Number::Six,
-    Number::Seven,
-    Number::Eight,
-    Number::Nine,
-    Number::Ten,
-    Number::Jack,
-    Number::Queen,
-    Number::King,
+pub const RANKS: [Rank; 13] = [
+    Rank::Ace,
+    Rank::Two,
+    Rank::Three,
+    Rank::Four,
+    Rank::Five,
+    Rank::Six,
+    Rank::Seven,
+    Rank::Eight,
+    Rank::Nine,
+    Rank::Ten,
+    Rank::Jack,
+    Rank::Queen,
+    Rank::King,
 ];
 
-impl Display for Number {
+impl Display for Rank {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
@@ -95,18 +97,25 @@ impl Display for Number {
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct Card {
-    pub number: Number,
+    pub rank: Rank,
     pub suit: Suit,
 }
 
-impl Display for Card {
+pub struct ThemedCard<'a>(pub Card, pub &'a Theme);
+
+impl Display for ThemedCard<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "{}{}{}\x1b[0m",
-            if self.suit.is_red() { "\x1b[31m" } else { "" },
-            self.number,
-            self.suit
+            "{}{}{}{}",
+            if self.0.suit.is_red() {
+                self.1.red
+            } else {
+                self.1.black
+            },
+            self.0.rank,
+            self.0.suit,
+            self.1.reset
         )
     }
 }
