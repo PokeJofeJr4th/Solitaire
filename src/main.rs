@@ -377,7 +377,7 @@ fn print_state(
     )
     .unwrap();
     println!(
-        " {}",
+        " {}\r",
         format!("{} ", theme.card_top).repeat(stack.len() + 1)
     );
     if cursor_pos == (0, 0) {
@@ -423,13 +423,13 @@ fn print_state(
     } else if selection.is_some_and(|(r, col)| r == 0 && col == stack.len() + 1) {
         print_select(">    <", theme);
     }
-    println!();
+    println!("\r");
     println!(
-        " {}",
+        " {}\r",
         format!("{} ", theme.card_bottom).repeat(stack.len() + 1)
     );
 
-    println!(" {0} {0} {0} {0}", theme.card_top);
+    println!(" {0} {0} {0} {0}\r", theme.card_top);
     for s in SUITS {
         match suit_piles[s].last() {
             Some(c) => print!(
@@ -444,10 +444,10 @@ fn print_state(
             ),
         }
     }
-    println!();
-    println!(" {0} {0} {0} {0} ", theme.card_bottom);
+    println!("\r");
+    println!(" {0} {0} {0} {0}\r", theme.card_bottom);
     for (i, c) in working_piles.iter().enumerate() {
-        println!("      {}", format!("{} ", theme.card_top).repeat(c.len()));
+        println!("      {}\r", format!("{} ", theme.card_top).repeat(c.len()));
         print!("   {}▹", i + 1);
         for (j, c) in c.iter().enumerate() {
             if cursor_pos.0 == i + 1 && cursor_pos.1 == j {
@@ -477,8 +477,8 @@ fn print_state(
         } else if selection.is_some_and(|(r, col)| r == i + 1 && col == c.len()) {
             print_select(">    <", theme);
         }
-        println!();
-        println!("      {}", format!("{} ", theme.card_bottom).repeat(c.len()));
+        println!("\r");
+        println!("      {}\r", format!("{} ", theme.card_bottom).repeat(c.len()));
     }
 }
 
